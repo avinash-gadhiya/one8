@@ -3,8 +3,150 @@
 @tailwind utilities;
 html { scroll-behavior: smooth; }
 body { overflow-x: hidden; }
-.grain { background: linear-gradient(180deg, #E9D8BD 0%, #EFE2CC 55%, #F4EADB 100%); background-attachment: fixed; }
+.grain { background: #E9E7E3; }
 .callout-dash { animation: dash 1.2s linear infinite; }
 @keyframes dash { to { stroke-dashoffset: -24; } }
 .callout-ring { transform-box: fill-box; transform-origin: center; animation: ring 1.6s ease-out infinite; }
 @keyframes ring { 0% { transform: scale(0.6); opacity: 1; } 100% { transform: scale(2.2); opacity: 0; } }
+
+/* ---------- liquid glass ---------- */
+.glass-bend, .glass-face, .glass-edge { position: absolute; inset: 0; pointer-events: none; }
+.glass-bend {
+  z-index: 0;
+  backdrop-filter: blur(6px) saturate(160%);
+  -webkit-backdrop-filter: blur(6px) saturate(160%);
+  filter: url(#glass-blur);
+}
+.glass-face {
+  z-index: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.42) 0%, rgba(255,255,255,0.16) 55%, rgba(255,255,255,0.30) 100%);
+  box-shadow: 0 10px 30px -8px rgba(30,27,23,0.22), 0 0 14px rgba(0,0,0,0.06);
+}
+.glass-edge {
+  z-index: 0;
+  box-shadow:
+    inset 3px 3px 3px 0 rgba(255,255,255,0.65),
+    inset -3px -3px 3px 0 rgba(255,255,255,0.45),
+    inset 0 0 0 1px rgba(255,255,255,0.35);
+}
+
+/* ---------- glass reflection (after rit3zh/glass-reflection-android) ----------
+   layers: sheen + inner rings  ->  base rim  ->  coloured shine rim + halo  ->  shimmer sweep
+   --shine (0..1) is the highlight position along the top edge; driven by pointer / device tilt. */
+.glass-reflect { --shine: 0.32; --rim: rgba(255,255,255,0.09); isolation: isolate; }
+.glass-reflect > .gr-layer { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+/* sheen: 4.5% -> 1.2% -> 0 white gloss, inner white ring on top, inner dark ring at the bottom */
+.gr-sheen {
+  background: linear-gradient(180deg, rgba(255,255,255,0.045) 0%, rgba(255,255,255,0.012) 30%, rgba(255,255,255,0) 55%);
+  box-shadow: inset 0 1.5px 1.5px rgba(255,255,255,0.20), inset 0 -10px 14px -8px rgba(0,0,0,0.12);
+}
+/* rim drawn as a 1px gradient border via mask (9% white top, ~4% lower) */
+.gr-rim, .gr-shine, .gr-halo {
+  padding: 1px;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.gr-rim { background: linear-gradient(180deg, rgba(255,255,255,0.55) 0%, rgba(255,255,255,0.22) 55%, rgba(255,255,255,0.28) 100%); opacity: 0.6; }
+/* moving shine band: 0 / 50% / 100% / 50% / 0 alpha stops, centred on --shine; bottom edge mirrors at 1-shine */
+.gr-shine {
+  padding: 1.5px;
+  background:
+    linear-gradient(90deg, transparent calc((var(--shine) - 0.3) * 100%), rgba(255,236,200,0.5) calc((var(--shine) - 0.165) * 100%),
+      #fff calc(var(--shine) * 100%), rgba(255,236,200,0.5) calc((var(--shine) + 0.165) * 100%), transparent calc((var(--shine) + 0.3) * 100%)) top / 100% 50% no-repeat,
+    linear-gradient(90deg, transparent calc((0.7 - var(--shine)) * 100%), rgba(255,236,200,0.35) calc((0.835 - var(--shine)) * 100%),
+      rgba(255,255,255,0.7) calc((1 - var(--shine)) * 100%), rgba(255,236,200,0.35) calc((1.165 - var(--shine)) * 100%), transparent calc((1.3 - var(--shine)) * 100%)) bottom / 100% 50% no-repeat;
+  opacity: 0.85;
+}
+/* halo: blurred copy of the shine (intensity * 0.4) */
+.gr-halo { padding: 3px; background: inherit; filter: blur(4px); opacity: 0.34; }
+.gr-halo { background:
+    linear-gradient(90deg, transparent calc((var(--shine) - 0.25) * 100%), rgba(255,220,170,0.9) calc(var(--shine) * 100%), transparent calc((var(--shine) + 0.25) * 100%)) top / 100% 40% no-repeat; }
+/* shimmer: 20.6deg band sweeping across every 3.2s over 0.7s */
+.gr-shimmer { overflow: hidden; }
+.gr-shimmer::after {
+  content: ''; position: absolute; top: -50%; bottom: -50%; width: 45%; left: -60%;
+  background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.45) 30%, #fff 50%, rgba(255,255,255,0.45) 70%, transparent 100%);
+  opacity: 0.14; transform: rotate(20.6deg);
+  animation: gr-sweep 3.2s cubic-bezier(.4,0,.2,1) infinite;
+}
+@keyframes gr-sweep { 0%, 78% { left: -60%; } 100% { left: 120%; } }
+@media (prefers-reduced-motion: reduce) { .gr-shimmer::after { animation: none; opacity: 0; } }
+
+/* dark glass pill (like the reference "Customise" button) */
+.glass-pill-dark { background: rgba(20,18,16,0.82); backdrop-filter: blur(14px) saturate(140%); -webkit-backdrop-filter: blur(14px) saturate(140%); }
+
+/* white glass pill: frosted white body, soft drop shadow, warm moving reflection on the rim */
+.glass-pill-light {
+  background: linear-gradient(180deg, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0.62) 100%);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  box-shadow:
+    0 14px 32px -12px rgba(30,27,23,0.35),
+    0 2px 6px rgba(30,27,23,0.08),
+    inset 0 1px 0 rgba(255,255,255,1),
+    inset 0 -2px 6px rgba(30,27,23,0.08);
+}
+.glass-pill-light .gr-rim { background: linear-gradient(180deg, rgba(255,255,255,1) 0%, rgba(30,27,23,0.10) 60%, rgba(30,27,23,0.18) 100%); opacity: 1; }
+.glass-pill-light .gr-shine { opacity: 1; filter: saturate(1.6) brightness(0.95); }
+.glass-pill-light .gr-halo { opacity: 0.55; }
+.glass-pill-light .gr-shimmer::after { opacity: 0.5; }
+
+
+/* footprint stamped on the walking rail */
+.rail-print { position: absolute; left: 50%; width: 11px; height: 24px; opacity: 0.55; pointer-events: none; transition: opacity 0.2s linear; }
+.rail-print svg { width: 100%; height: 100%; display: block; }
+
+/* explore button arrow: gentle continuous nudge, same on hover (no jump) */
+.arrow-nudge { animation: arrow-nudge 1.6s ease-in-out infinite; }
+@keyframes arrow-nudge { 0%, 100% { transform: translateY(-1px); } 50% { transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { .arrow-nudge { animation: none; } }
+
+/* ---------- halftone dot border (dense coloured dots at the edges, fading inward) ----------
+   Colour comes from a gradient (--c1 -> --c2); a dot grid mask is intersected with an
+   inverted vignette so dots only live near the border. A slow drift keeps it alive. */
+.dot-edge {
+  position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 0;
+  background: linear-gradient(135deg, var(--c1, #F08A3C), var(--c2, #F7C66B));
+  -webkit-mask:
+    radial-gradient(circle, #000 1.7px, transparent 2.2px) 0 0 / 8px 8px,
+    radial-gradient(ellipse 74% 70% at 50% 50%, transparent 56%, rgba(0,0,0,.45) 76%, #000 98%);
+  -webkit-mask-composite: source-in;
+          mask:
+    radial-gradient(circle, #000 1.7px, transparent 2.2px) 0 0 / 8px 8px,
+    radial-gradient(ellipse 74% 70% at 50% 50%, transparent 56%, rgba(0,0,0,.45) 76%, #000 98%);
+          mask-composite: intersect;
+  opacity: 1;
+  animation: dot-drift 9s linear infinite;
+}
+/* bigger dots right at the rim for the "printed halftone" falloff */
+.dot-edge::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit;
+  background: inherit;
+  -webkit-mask:
+    radial-gradient(circle, #000 2.6px, transparent 3.1px) 4px 4px / 8px 8px,
+    radial-gradient(ellipse 80% 76% at 50% 50%, transparent 62%, #000 98%);
+  -webkit-mask-composite: source-in;
+          mask:
+    radial-gradient(circle, #000 2.6px, transparent 3.1px) 4px 4px / 8px 8px,
+    radial-gradient(ellipse 80% 76% at 50% 50%, transparent 62%, #000 98%);
+          mask-composite: intersect;
+}
+@keyframes dot-drift { to { -webkit-mask-position: 8px 8px, 0 0; mask-position: 8px 8px, 0 0; } }
+@media (prefers-reduced-motion: reduce) { .dot-edge { animation: none; } }
+
+/* rotating colour for the halftone border + soft edge glow */
+@property --dot-ang { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.dot-edge, .dot-edge::after, .dot-glow {
+  background: conic-gradient(from var(--dot-ang), var(--c1, #F08A3C), var(--c2, #F7C66B), var(--c1, #F08A3C) 50%, var(--c2, #F7C66B) 75%, var(--c1, #F08A3C));
+  animation: dot-spin 6s linear infinite, dot-drift 9s linear infinite;
+}
+.dot-edge::after { animation: dot-spin 6s linear infinite; }
+@keyframes dot-spin { to { --dot-ang: 360deg; } }
+.dot-glow {
+  position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 0;
+  filter: blur(16px); opacity: .45;
+  -webkit-mask: radial-gradient(ellipse 72% 68% at 50% 50%, transparent 58%, #000 100%);
+          mask: radial-gradient(ellipse 72% 68% at 50% 50%, transparent 58%, #000 100%);
+  animation: dot-spin 6s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .dot-edge, .dot-edge::after, .dot-glow { animation: none; } }

@@ -105,7 +105,8 @@ export default function Loader({ pct, ready, items, onExit }) {
         <div className="flex flex-col items-start justify-center md:items-end">
           <div>
             <DotMatrix text={text} dot={dot} accent={phase === 'count' ? [] : [3]} />
-            <p className="mt-5 font-mono text-[11px] uppercase tracking-widest">
+            <img src="/brand/one8-monogram.svg" alt="" className="mt-6 h-10 w-10" />
+            <p className="mt-3 font-mono text-[11px] uppercase tracking-widest">
               one8<span className="mx-1 inline-block h-1.5 w-1.5 rounded-full bg-gum align-middle" />Seam XVIII OG
             </p>
           </div>

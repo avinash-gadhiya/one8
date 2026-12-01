@@ -1,0 +1,8 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+  <title>Upright interlocking rings with diagonal seam</title>
+  <g id="rings" fill="none" stroke="#1E1B17" stroke-width="84">
+    <circle cx="512" cy="318" r="220" />
+    <circle cx="512" cy="706" r="220" />
+  </g>
+  <path id="seam" d="M244 944 780 80" fill="none" stroke="#2F6B57" stroke-width="18" />
+</svg>

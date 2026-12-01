@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { SkipForward } from 'lucide-react'
+import { Reflection } from './Glass.jsx'
 
 export const INTRO_VIDEO = '/intro/seam-intro.mp4'
 
@@ -41,9 +42,9 @@ export default function IntroVideo({ src = INTRO_VIDEO, ready, onBuffered, onDon
       />
       <button
         onClick={finish}
-        className="absolute bottom-6 right-6 inline-flex items-center gap-2 rounded-full bg-ink/80 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-leather backdrop-blur transition hover:bg-ink"
+        className="glass-pill-light group absolute bottom-6 right-6 inline-flex select-none items-center gap-2 overflow-hidden rounded-full px-5 py-2.5 font-mono text-xs font-bold uppercase tracking-widest text-ink transition-shadow hover:shadow-[0_18px_36px_-12px_rgba(30,27,23,0.45)]"
       >
-        Skip intro <SkipForward size={14} />
+        <Reflection /><span className="relative">Skip intro</span> <SkipForward size={14} className="relative" />
       </button>
     </div>
   )

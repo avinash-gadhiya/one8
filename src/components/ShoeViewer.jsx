@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { STEPS } from '../data/features.js'
+import { createContactShadow } from '../lib/contactShadow.js'
 
 const MODEL_URL = '/models/Seam_XVIII_OG.glb'
 const MODEL_BYTES = 12_318_412
@@ -19,11 +20,11 @@ const matsOf = (o) => (Array.isArray(o.material) ? o.material : [o.material])
  * progressRef.current = fractional step index driven by page scroll.
  * onAnchor(x, y, opacity, stepIndex) is called every frame for the callout line.
  */
-export default function ShoeViewer({ progressRef, colorway, onAnchor, onProgress, onLoaded, introEnabled = true, onIntroPhase, skipRef }) {
+export default function ShoeViewer({ progressRef, colorway, onAnchor, onProgress, onLoaded, introEnabled = true, onIntroPhase, skipRef, paused = false }) {
   const mountRef = useRef(null)
   const materialsRef = useRef({})
   const cbRef = useRef({})
-  cbRef.current = { onAnchor, onProgress, onLoaded, introEnabled, onIntroPhase, skipRef }
+  cbRef.current = { onAnchor, onProgress, onLoaded, introEnabled, onIntroPhase, skipRef, paused }
 
   useEffect(() => {
     const mount = mountRef.current
@@ -32,8 +33,7 @@ export default function ShoeViewer({ progressRef, colorway, onAnchor, onProgress
     renderer.outputColorSpace = THREE.SRGBColorSpace
     renderer.toneMapping = THREE.ACESFilmicToneMapping
     renderer.toneMappingExposure = 0.82
-    renderer.shadowMap.enabled = true
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    renderer.shadowMap.enabled = false
     mount.appendChild(renderer.domElement)
 
     const scene = new THREE.Scene()
@@ -46,13 +46,20 @@ export default function ShoeViewer({ progressRef, colorway, onAnchor, onProgress
     const BASE_DIST = 0.85
 
     const key = new THREE.DirectionalLight(0xfff1e0, 1.5)
-    key.position.set(0.6, 1.2, 0.8)
+    key.position.set(0.25, 1.6, 0.45)
     key.castShadow = true
     key.shadow.mapSize.set(2048, 2048)
     Object.assign(key.shadow.camera, { left: -0.4, right: 0.4, top: 0.4, bottom: -0.4, near: 0.1, far: 4 })
-    key.shadow.radius = 8
+    key.shadow.radius = 14
+    key.shadow.blurSamples = 20
+    key.shadow.bias = -0.0004
+    key.shadow.normalBias = 0.02
     scene.add(key)
     scene.add(new THREE.HemisphereLight(0xffffff, 0xc68a4e, 0.25))
+    // soft fill that travels with the camera, so the sole / top views are never in the dark
+    const fill = new THREE.DirectionalLight(0xffffff, 0.55)
+    scene.add(fill)
+    scene.add(fill.target)
 
     // stage = screen shift, pivot = rotation, model centred inside pivot
     const stage = new THREE.Group()
@@ -60,11 +67,12 @@ export default function ShoeViewer({ progressRef, colorway, onAnchor, onProgress
     stage.add(pivot)
     scene.add(stage)
 
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(0.4, 64), new THREE.ShadowMaterial({ opacity: 0.18 }))
-    ground.rotation.x = -Math.PI / 2
-    ground.position.y = -0.05
-    ground.receiveShadow = true
-    stage.add(ground)
+    // real contact shadow rendered from below the floor every frame
+    const FLOOR = -0.05 // floor height in stage space
+    const shadow = createContactShadow(renderer, { width: 0.56, height: 0.56, resolution: 512, blur: 3, darkness: 1.1, opacity: 0.32, far: 0.1 })
+    shadow.group.position.y = FLOOR
+    stage.add(shadow.group)
+    const restBox = new THREE.Box3()
 
     let model = null
     const stepMats = [] // per step: Set of materials to highlight
@@ -82,6 +90,14 @@ export default function ShoeViewer({ progressRef, colorway, onAnchor, onProgress
         model.position.set(-c.x, -box.min.y, -c.z)
         model.traverse((o) => {
           if (!o.isMesh) return
+          // Model is shown as uploaded. Meshes exported without UVs (the gum tread)
+          // can't place a bump map, so it is switched off there to avoid black noise;
+          // nothing else about the model is changed.
+          if (!o.geometry?.attributes.uv) {
+            matsOf(o).forEach((m) => {
+              if (m.normalMap) { m.normalMap = null; m.needsUpdate = true }
+            })
+          }
           o.castShadow = true
           o.receiveShadow = true
           matsOf(o).forEach((m) => {
@@ -142,7 +158,27 @@ export default function ShoeViewer({ progressRef, colorway, onAnchor, onProgress
       },
     )
 
-    const cur = { yaw: STEPS[0].yaw, pitch: STEPS[0].pitch, zoom: 1.0, shift: 0, spin: 0 }
+    const cur = { yaw: STEPS[0].yaw, pitch: STEPS[0].pitch, zoom: 1.0, shift: 0, spin: 0, orbit: 0, mx: 0, my: 0, tilt: 0 }
+
+    // pointer anywhere on the page (the hero overlay sits above the canvas)
+    const pointer = { nx: 0, ny: 0, dragging: false, lastX: 0, lastY: 0, dragDX: 0, dragDY: 0 }
+    const onMove = (e) => {
+      pointer.nx = (e.clientX / window.innerWidth) * 2 - 1
+      pointer.ny = (e.clientY / window.innerHeight) * 2 - 1
+      if (pointer.dragging) { pointer.dragDX += e.clientX - pointer.lastX; pointer.dragDY += e.clientY - pointer.lastY; pointer.lastX = e.clientX; pointer.lastY = e.clientY }
+    }
+    const onDown = (e) => {
+      // drag-to-spin only on the home screen and not when pressing a control
+      if ((progressRef.current ?? 0) > 0.4 || e.target.closest('button, a, input, nav, header')) return
+      pointer.dragging = true
+      pointer.lastX = e.clientX
+      pointer.lastY = e.clientY
+    }
+    const onUp = () => { pointer.dragging = false }
+    window.addEventListener('pointermove', onMove, { passive: true })
+    window.addEventListener('pointerdown', onDown)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
     const intro = { state: cbRef.current.introEnabled ? 'pending' : 'done', start: null, phase: null }
     const brandPos = new THREE.Vector3()
     if (intro.state === 'done') cbRef.current.onIntroPhase?.('done')
@@ -161,6 +197,8 @@ export default function ShoeViewer({ progressRef, colorway, onAnchor, onProgress
     let raf
     const tick = () => {
       raf = requestAnimationFrame(tick)
+      // hidden behind the loader/intro: skip drawing so they stay smooth (GPU warm-up already done)
+      if (cbRef.current.paused) { clock.getDelta(); return }
       const dt = Math.min(clock.getDelta(), 0.05)
       const t = clock.elapsedTime
       const p = clamp(progressRef.current ?? 0, 0, STEPS.length - 1)
@@ -172,23 +210,42 @@ export default function ShoeViewer({ progressRef, colorway, onAnchor, onProgress
 
       const spinOn = f < 0.5 ? a.spin : b.spin
       cur.spin = spinOn ? cur.spin + dt * 0.5 : cur.spin * Math.pow(0.05, dt)
+
+      // ---- home page: continuous left→right 360° turntable + mouse control ----
+      const homeW = 1 - smooth(clamp(p / 0.6, 0, 1)) // 1 on the hero, fades out as you scroll away
+      if (homeW > 0.01 && !pointer.dragging) cur.orbit += dt * 0.45 * homeW // auto turn (rad/s)
+      if (homeW <= 0.01) {
+        // settle on the nearest full turn so leaving the hero never unwinds several spins
+        const target = Math.round(cur.orbit / (Math.PI * 2)) * Math.PI * 2
+        cur.orbit += (target - cur.orbit) * (1 - Math.pow(0.002, dt))
+      }
+      // mouse hover tilts/turns a little; drag spins it by hand
+      cur.mx += ((pointer.nx || 0) * homeW - cur.mx) * (1 - Math.pow(0.004, dt))
+      cur.my += ((pointer.ny || 0) * homeW - cur.my) * (1 - Math.pow(0.004, dt))
+      if (pointer.dragDX) { cur.orbit += pointer.dragDX * 0.012; pointer.dragDX = 0 }
+      // drag up/down tilts the shoe over (clamped so it never flips); springs back to upright on release
+      if (pointer.dragDY) { cur.tilt = clamp(cur.tilt + pointer.dragDY * 0.008, -1.1, 1.1); pointer.dragDY = 0 }
+      if (!pointer.dragging) cur.tilt *= Math.pow(0.08, dt)
+      cur.tilt *= homeW > 0.01 ? 1 : 0
       const k = 1 - Math.pow(0.0015, dt)
       cur.yaw += (THREE.MathUtils.lerp(a.yaw, b.yaw, f) - cur.yaw) * k
       cur.pitch += (THREE.MathUtils.lerp(a.pitch, b.pitch, f) - cur.pitch) * k
       cur.zoom += (THREE.MathUtils.lerp(a.zoom, b.zoom, f) - cur.zoom) * k
       cur.shift += (THREE.MathUtils.lerp(a.shift, b.shift, f) - cur.shift) * k
 
-      pivot.rotation.set(cur.pitch, cur.yaw + Math.sin(cur.spin) * 0.6, 0)
+      pivot.rotation.set(cur.pitch + cur.my * 0.22 + cur.tilt, cur.yaw + Math.sin(cur.spin) * 0.6 + cur.orbit + cur.mx * 0.55, 0)
       // keep the sole planted on the ground: no bobbing, lift only by what pitch raises the heel/toe
       pivot.position.y = -0.05 + Math.abs(Math.sin(cur.pitch)) * 0.05
+      // hide the floor shadow when the shoe is tipped up (top / sole views)
 
       const narrow = camera.aspect < 0.9
-      const dist = BASE_DIST * cur.zoom * (narrow ? 1.7 : 1)
+      const dist = BASE_DIST * cur.zoom * (narrow ? 2.3 : 1)
       camera.position.set(0, 0.05, dist)
+      fill.position.set(camera.position.x, camera.position.y + 0.1, camera.position.z)
       camera.lookAt(0, -0.022, 0)
       const halfW = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * dist * camera.aspect
       stage.position.x = narrow ? 0 : cur.shift * halfW * 0.9
-      stage.position.y = narrow ? 0.035 : 0
+      stage.position.y = (narrow ? 0.035 : 0) + THREE.MathUtils.lerp(a.y || 0, b.y || 0, f)
       stage.rotation.z = 0
 
       // ---------- INTRO: walk in left→right, zoom to brand print, pull back ----------
@@ -272,6 +329,21 @@ export default function ShoeViewer({ progressRef, colorway, onAnchor, onProgress
         cbRef.current.onAnchor?.(0, 0, 0, near)
       }
 
+      if (model) {
+        // physics: whatever the rotation, the lowest point of the shoe touches the floor (never sinks through it)
+        stage.updateMatrixWorld(true)
+        restBox.setFromObject(model)
+        const floorWorld = stage.position.y + FLOOR
+        pivot.position.y += floorWorld - restBox.min.y
+        // keep the framing: when the shoe stands taller (tipped up), lower shoe + floor together
+        // so its centre stays where an upright shoe's centre would be (≈5.5 cm above the floor)
+        const centre = (restBox.min.y + restBox.max.y) / 2 + (floorWorld - restBox.min.y)
+        const excess = centre - (floorWorld + 0.055)
+        if (excess > 0) stage.position.y -= excess
+        stage.updateMatrixWorld(true)
+        shadow.update(scene)
+      }
+
       renderer.render(scene, camera)
     }
     tick()
@@ -280,6 +352,10 @@ export default function ShoeViewer({ progressRef, colorway, onAnchor, onProgress
       disposed = true
       cancelAnimationFrame(raf)
       window.removeEventListener('resize', resize)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
       scene.traverse((o) => {
         if (!o.isMesh) return
         o.geometry?.dispose()
@@ -288,6 +364,7 @@ export default function ShoeViewer({ progressRef, colorway, onAnchor, onProgress
           m.dispose()
         })
       })
+      shadow.dispose()
       envTex.dispose()
       pmrem.dispose()
       renderer.dispose()

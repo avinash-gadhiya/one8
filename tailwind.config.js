@@ -12,8 +12,9 @@ export default {
         ink: '#1E1B17',
       },
       fontFamily: {
-        display: ['"Bricolage Grotesque"', 'system-ui', 'sans-serif'],
-        body: ['Inter', 'system-ui', 'sans-serif'],
+        display: ['Outfit', 'system-ui', 'sans-serif'],
+        body: ['Outfit', 'system-ui', 'sans-serif'],
+        mono: ['"Reddit Mono"', 'ui-monospace', 'monospace'],
       },
     },
   },
